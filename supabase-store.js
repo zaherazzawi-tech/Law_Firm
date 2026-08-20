@@ -69,7 +69,7 @@ export async function storeCall({ message = {}, data = {}, clientId, agentType =
       ended_at: toISO(pick(message.endedAt, call.endedAt)),
       duration_seconds: pick(message.durationSeconds, message.duration) || null,
 
-      caller_name: pick(data.caller_name, data.name),
+      caller_name: pick(data.caller_name, data.customer_name, data.name),
       callback_number: pick(data.callback_number, data.phone, call.customer && call.customer.number),
 
       // reason/details/summary differ per agent shape
