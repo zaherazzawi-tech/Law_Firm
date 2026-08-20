@@ -33,20 +33,35 @@ const {
 // Routing now goes through getClient() in ./supabase-clients.js.
 // Kept here, unused, as a reference for the old destinations.
 // Add new clients to the database, not to this object.
+// Still live for one thing: posMode, the per-client POS switch read by
+// posModeFor() below.
 // ─────────────────────────────────────────────────────────────
 const CLIENTS = {
   azzawi: {
     name: "Azzawi & Associates",
     emailTo: "intake@azzawilaw.com",
     slack: process.env.SLACK_AZZAWI || SLACK_WEBHOOK_URL,
+    posMode: "manual",
   },
   demo: {
     name: "Jolly Phone Demo",
     emailTo: process.env.DEMO_EMAIL_TO || INTAKE_EMAIL_TO,
     slack: process.env.SLACK_DEMO || SLACK_WEBHOOK_URL,
+    posMode: "manual",
   },
-  // parkdental: { name: "Park Dental", emailTo: "front@parkdental.com", slack: process.env.SLACK_PARKDENTAL },
+  // parkdental: { name: "Park Dental", emailTo: "front@parkdental.com", slack: process.env.SLACK_PARKDENTAL, posMode: "manual" },
 };
+
+// How a client's orders reach the POS.
+//   "manual" — staff key the order in from the dashboard (default)
+//   "auto"   — push it to Clover via createCloverOrder()
+// Defaults to "manual" for any client with no entry, so a Clover account
+// without production access can never be called and can never spam
+// clover_not_sent. To opt a client in once production access lands, set
+// posMode: "auto" on its entry here — that is the only change needed.
+function posModeFor(clientId) {
+  return CLIENTS[clientId]?.posMode || "manual";
+}
 
 // Resolve a client_id (sent from Vapi) to its destination, with a safe fallback.
 // Looks the client up in Supabase; getClient() never throws and degrades through
@@ -141,8 +156,10 @@ app.post("/vapi-intake", async (req, res) => {
 
     // Push to the POS before notifying, so the email can report what happened.
     // createCloverOrder never throws and refuses rather than guessing.
+    // Skipped entirely for manual-POS clients; cloverResult stays null, which
+    // every downstream reader already treats as "no POS attempt".
     let cloverResult = null;
-    if (kind === "order") {
+    if (kind === "order" && posModeFor(clientId) === "auto") {
       cloverResult = await createCloverOrder(clientId, data);
       if (!cloverResult.ok) {
         alertOwner("clover_not_sent", { clientId, callId, reason: cloverResult.reason }).catch(() => {});
